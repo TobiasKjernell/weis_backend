@@ -123,3 +123,29 @@ class PressAccess(Base):
     password_hash: Mapped[str] = mapped_column(String(200), nullable=False)
     is_blocked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+
+class PressRelease(Base):
+    """The one record an artist currently shows on their press page."""
+    __tablename__ = "press_releases"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, unique=True, index=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    format: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    release_date: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    label: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    description: Mapped[str] = mapped_column(String(4000), nullable=False, default="")
+    press_email: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    labels_email: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    cover_key: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+class PressTrack(Base):
+    __tablename__ = "press_tracks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    audio_key: Mapped[str] = mapped_column(String(500), nullable=False)
+    master_key: Mapped[str | None] = mapped_column(String(500), nullable=True)

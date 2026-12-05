@@ -1,10 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Form, HTTPException, status
+from fastapi.responses import StreamingResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from urllib.parse import quote
 from typing import Annotated
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
-from auth import verify_password
+from auth import create_press_token, verify_password, verify_press_token
+from routers import release as release_ops
+from storage import stream_zip
 import models
 from schemas import (
     ArtistPublic,
@@ -15,6 +20,8 @@ from schemas import (
     MerchReservationCreate,
     MerchReservationResponse,
     PressVerify,
+    PressToken,
+    PressReleaseResponse,
 )
 
 router = APIRouter()
@@ -130,14 +137,55 @@ async def reserve_merch_item(slug: str, item_id: int, reservation_in: MerchReser
     await db.refresh(reservation)
     return reservation
 
-@router.post("/{slug}/press/verify", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/{slug}/press/verify", response_model=PressToken)
 async def verify_press_password(slug: str, data: PressVerify, db: DbSession):
-    """Press-site gate: 204 if the password belongs to an unblocked label, else 401."""
+    """Press-site gate: a press token if the password belongs to an unblocked label, else 401."""
     artist = await _get_artist_by_slug(slug, db)
     result = await db.execute(
         select(models.PressAccess).where(
             models.PressAccess.user_id == artist.id, models.PressAccess.is_blocked == False
         )
     )
-    if not any(verify_password(data.password, e.password_hash) for e in result.scalars()):
+    entry = next((e for e in result.scalars() if verify_password(data.password, e.password_hash)), None)
+    if not entry:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid password")
+    return PressToken(token=create_press_token(entry.id))
+
+async def _press_artist(slug: str, token: str, db: DbSession) -> models.User:
+    """The artist, if the token's label still exists for them and is not blocked."""
+    artist = await _get_artist_by_slug(slug, db)
+    access_id = verify_press_token(token)
+    if access_id is not None:
+        result = await db.execute(
+            select(models.PressAccess.id).where(
+                models.PressAccess.id == access_id,
+                models.PressAccess.user_id == artist.id,
+                models.PressAccess.is_blocked == False,
+            )
+        )
+        if result.first():
+            return artist
+    raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Press session expired")
+
+press_bearer = HTTPBearer(auto_error=False)
+
+@router.get("/{slug}/press/release", response_model=PressReleaseResponse)
+async def get_press_release(
+    slug: str, db: DbSession, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(press_bearer)]
+):
+    artist = await _press_artist(slug, credentials.credentials if credentials else "", db)
+    return await release_ops.get_release(db, artist.id)
+
+# A form POST so the browser downloads natively and the token never lands in a URL.
+@router.post("/{slug}/press/release/zip")
+async def download_press_release(slug: str, db: DbSession, token: Annotated[str, Form()]):
+    artist = await _press_artist(slug, token, db)
+    name, files = await release_ops.zip_files(db, artist.id)
+    if not files:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nothing to download yet")
+    ascii_name = name.encode("ascii", "replace").decode()
+    return StreamingResponse(
+        stream_zip(files),
+        media_type="application/zip",
+        headers={"Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name)}"},
+    )

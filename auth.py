@@ -33,7 +33,21 @@ def verify_access_token(token: str) -> str | None:
     except jwt.InvalidTokenError:
         return None
 
+    # Scoped tokens (press listeners) are never an artist login.
+    if "scope" in payload:
+        return None
+
     return payload.get("sub")
+
+def create_press_token(access_id: int) -> str:
+    return create_access_token({"sub": str(access_id), "scope": "press"}, timedelta(hours=4))
+
+def verify_press_token(token: str) -> int | None:
+    try:
+        payload = jwt.decode(token, settings.secret_key.get_secret_value(), algorithms=[settings.algorithm], options={"require": ["exp", "sub"]})
+    except jwt.InvalidTokenError:
+        return None
+    return int(payload["sub"]) if payload.get("scope") == "press" else None
 
 async def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], db: Annotated[AsyncSession, Depends(get_db)]) -> models.User:
     username = verify_access_token(token)

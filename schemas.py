@@ -232,3 +232,58 @@ class PressAccessResponse(BaseModel):
 
 class PressVerify(BaseModel):
     password: str = Field(max_length=200)
+
+class PressToken(BaseModel):
+    token: str
+
+class PressUploadRequest(BaseModel):
+    kind: Literal["cover", "audio", "master"]
+    content_type: str
+
+class PressUploadResponse(BaseModel):
+    upload_url: str
+    fields: dict[str, str]
+    key: str
+
+class PressReleaseInfo(BaseModel):
+    title: str = Field(default="", max_length=200)
+    format: str = Field(default="", max_length=100)
+    release_date: str = Field(default="", max_length=100)
+    label: str = Field(default="", max_length=100)
+    description: str = Field(default="", max_length=4000)
+    press_email: str = Field(default="", max_length=255)
+    labels_email: str = Field(default="", max_length=255)
+
+class PressReleaseUpdate(PressReleaseInfo):
+    # Left out: keep the cover. null: remove it.
+    cover_key: str | None = None
+
+class PressTrackCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    duration_seconds: int | None = Field(default=None, ge=0)
+    audio_key: str = Field(max_length=500)
+    master_key: str | None = Field(default=None, max_length=500)
+
+class PressTrackUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    position: int | None = None
+    duration_seconds: int | None = Field(default=None, ge=0)
+    audio_key: str | None = Field(default=None, max_length=500)
+    # null removes the master; audio_key can only be replaced.
+    master_key: str | None = Field(default=None, max_length=500)
+
+class PressTrackResponse(BaseModel):
+    id: int
+    title: str
+    position: int
+    duration_seconds: int | None
+    stream_url: str
+    download_url: str
+    master_url: str | None
+    master_format: str | None
+
+class PressReleaseResponse(PressReleaseInfo):
+    cover_url: str | None
+    cover_download_url: str | None
+    tracks: list[PressTrackResponse]
+

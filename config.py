@@ -20,4 +20,8 @@ class Settings(BaseSettings):
     s3_bucket_name: str
     cdn_domain: str
 
+    # Press recordings are unreleased, so they live in their own bucket with no CDN
+    # in front. Optional so a deploy without it still boots (release uploads 503).
+    s3_private_bucket_name: str | None = None
+
 settings = Settings()

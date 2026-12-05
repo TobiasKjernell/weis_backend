@@ -25,6 +25,12 @@ from schemas import (
     PressAccessCreate,
     PressAccessUpdate,
     PressAccessResponse,
+    PressReleaseResponse,
+    PressReleaseUpdate,
+    PressTrackCreate,
+    PressTrackUpdate,
+    PressUploadRequest,
+    PressUploadResponse,
 )
 from typing import Annotated
 from fastapi.security import OAuth2PasswordRequestForm
@@ -37,6 +43,7 @@ from sqlalchemy.orm import selectinload
 import models
 from storage import build_image_key, build_merch_image_key, build_public_url, generate_presigned_upload, delete_object
 from routers import press as press_ops
+from routers import release as release_ops
 from routers.merch import _next_position as _next_merch_position, _validate_variant_for_item
 
 router = APIRouter()
@@ -499,3 +506,38 @@ async def admin_update_artist_press(
 async def admin_delete_artist_press(slug: str, access_id: int, db: DbSession, _admin: CurrentAdmin):
     artist = await _get_artist_by_slug_for_admin(slug, db)
     await press_ops.delete_entry(access_id, db, artist.id)
+
+@router.get("/{slug}/release", response_model=PressReleaseResponse)
+async def admin_get_artist_release(slug: str, db: DbSession, _admin: CurrentAdmin):
+    artist = await _get_artist_by_slug_for_admin(slug, db)
+    return await release_ops.get_release(db, artist.id)
+
+@router.put("/{slug}/release", response_model=PressReleaseResponse)
+async def admin_save_artist_release(slug: str, data: PressReleaseUpdate, db: DbSession, _admin: CurrentAdmin):
+    artist = await _get_artist_by_slug_for_admin(slug, db)
+    return await release_ops.save_release(data, db, artist.id)
+
+@router.post("/{slug}/release/upload-url", response_model=PressUploadResponse)
+async def admin_create_artist_release_upload_url(
+    slug: str, data: PressUploadRequest, db: DbSession, _admin: CurrentAdmin
+):
+    artist = await _get_artist_by_slug_for_admin(slug, db)
+    return release_ops.create_upload_url(data, artist.id)
+
+@router.post("/{slug}/release/tracks", response_model=PressReleaseResponse, status_code=status.HTTP_201_CREATED)
+async def admin_create_artist_track(slug: str, data: PressTrackCreate, db: DbSession, _admin: CurrentAdmin):
+    artist = await _get_artist_by_slug_for_admin(slug, db)
+    return await release_ops.create_track(data, db, artist.id)
+
+@router.patch("/{slug}/release/tracks/{track_id}", response_model=PressReleaseResponse)
+async def admin_update_artist_track(
+    slug: str, track_id: int, data: PressTrackUpdate, db: DbSession, _admin: CurrentAdmin
+):
+    artist = await _get_artist_by_slug_for_admin(slug, db)
+    return await release_ops.update_track(track_id, data, db, artist.id)
+
+@router.delete("/{slug}/release/tracks/{track_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def admin_delete_artist_track(slug: str, track_id: int, db: DbSession, _admin: CurrentAdmin):
+    artist = await _get_artist_by_slug_for_admin(slug, db)
+    await release_ops.delete_track(track_id, db, artist.id)
+
